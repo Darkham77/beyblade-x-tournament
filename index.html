@@ -292,6 +292,54 @@
         width: 100%;
       }
 
+      .tournament-card-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 10px;
+        flex-wrap: nowrap;
+      }
+
+      .tournament-card-actions .btn {
+        white-space: nowrap;
+        padding: 8px 12px;
+        font-size: 13px;
+      }
+
+      .tournament-card-actions .btn-whatsapp-tournament {
+        background: #25d366;
+        color: #ffffff;
+        border: none;
+        font-weight: 700;
+        flex: 0 0 auto;
+        gap: 4px;
+      }
+
+      .tournament-card-actions .btn-delete-tournament {
+        flex: 0 0 auto;
+        padding: 8px 12px;
+      }
+
+      @media (max-width: 520px) {
+        .tournament-card-actions {
+          gap: 6px;
+        }
+
+        .tournament-card-actions .btn {
+          padding: 8px 10px;
+          font-size: 12px;
+        }
+
+        .tournament-card-actions .btn-open-tournament {
+          flex: 1 1 auto;
+          min-width: 0;
+        }
+
+        .tournament-card-actions .btn-delete-tournament {
+          padding: 8px 10px;
+        }
+      }
+
       /* Inputs */
       .input-field,
       .select-field {
@@ -4483,8 +4531,107 @@
         },
 
         init() {
+          this.populateBladerEmojiSelects();
           this.bindEvents();
           this.renderAll();
+        },
+
+        populateBladerEmojiSelects() {
+          const emojiGroups = [
+            {
+              label: 'Combate & Elementos',
+              options: [
+                ['🌪️', '🌪️ Tornado'],
+                ['🐉', '🐉 Dragón'],
+                ['🦅', '🦅 Halcón / Phoenix'],
+                ['⚡', '⚡ Rayo'],
+                ['🔥', '🔥 Fuego'],
+                ['🗡️', '🗡️ Espada / Sword'],
+                ['🛡️', '🛡️ Escudo / Shield'],
+                ['👑', '👑 Corona'],
+                ['🐺', '🐺 Lobo'],
+                ['🦄', '🦄 Unicornio'],
+                ['⚔️', '⚔️ Espadas Cruzadas'],
+                ['🌀', '🌀 Espiral / Vortex'],
+                ['💥', '💥 Explosión / Burst'],
+                ['❄️', '❄️ Hielo / Frost'],
+                ['🌊', '🌊 Ola / Tsunami'],
+                ['☄️', '☄️ Meteoro'],
+                ['⭐', '⭐ Estrella'],
+                ['💎', '💎 Diamante'],
+                ['🏆', '🏆 Trofeo'],
+                ['🎯', '🎯 Precisión'],
+                ['🧲', '🧲 Imán'],
+                ['⚙️', '⚙️ Engranaje']
+              ]
+            },
+            {
+              label: 'Bestias & Animales',
+              options: [
+                ['🦁', '🦁 León'],
+                ['🐯', '🐯 Tigre'],
+                ['🦈', '🦈 Tiburón / Shark'],
+                ['🐍', '🐍 Serpiente / Viper'],
+                ['🦂', '🦂 Escorpión'],
+                ['🦏', '🦏 Rinoceronte / Rhino'],
+                ['🦖', '🦖 T-Rex / Tyranno'],
+                ['🦊', '🦊 Zorro'],
+                ['🐻', '🐻 Oso'],
+                ['🦍', '🦍 Gorila'],
+                ['🦇', '🦇 Murciélago'],
+                ['🕷️', '🕷️ Araña'],
+                ['🦉', '🦉 Búho'],
+                ['🐙', '🐙 Pulpo'],
+                ['🐊', '🐊 Cocodrilo'],
+                ['🐂', '🐂 Toro'],
+                ['🐱', '🐱 Gato'],
+                ['🐶', '🐶 Perro'],
+                ['🐼', '🐼 Panda'],
+                ['🐸', '🐸 Rana'],
+                ['🐝', '🐝 Abeja'],
+                ['🦋', '🦋 Mariposa']
+              ]
+            },
+            {
+              label: 'Personajes & Varios',
+              options: [
+                ['🥷', '🥷 Ninja'],
+                ['🧙', '🧙 Mago'],
+                ['🤖', '🤖 Robot'],
+                ['👾', '👾 Alien Retro'],
+                ['👽', '👽 Extraterrestre'],
+                ['👻', '👻 Fantasma'],
+                ['💀', '💀 Calavera'],
+                ['👹', '👹 Oni / Demonio'],
+                ['🦸', '🦸 Superhéroe'],
+                ['😎', '😎 Fachero'],
+                ['😈', '😈 Diablito'],
+                ['🥶', '🥶 Hielo / Cold'],
+                ['🤯', '🤯 Mente Explotada'],
+                ['🤠', '🤠 Vaquero'],
+                ['🍀', '🍀 Trébol'],
+                ['🚀', '🚀 Cohete'],
+                ['🎮', '🎮 Gamer'],
+                ['💣', '💣 Bomba'],
+                ['🎸', '🎸 Guitarra'],
+                ['🍕', '🍕 Pizza']
+              ]
+            }
+          ];
+
+          const optionsHtml = emojiGroups
+            .map(
+              (group) =>
+                `<optgroup label="${group.label}">${group.options
+                  .map(([val, text]) => `<option value="${val}">${text}</option>`)
+                  .join('')}</optgroup>`
+            )
+            .join('');
+
+          ['select-blader-emoji', 'edit-blader-emoji'].forEach((id) => {
+            const select = document.getElementById(id);
+            if (select) select.innerHTML = optionsHtml;
+          });
         },
 
         bindEvents() {
@@ -5156,10 +5303,10 @@
               </div>
               <div>${activeBadge}</div>
             </div>
-            <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
-              <button class="btn btn-primary btn-sm" onclick="UI.selectTournament('${t.id}')">▶️ Abrir / Jugar</button>
-              <button class="btn btn-sm" style="background:#25D366; color:white; border:none; font-weight:700; display:inline-flex; align-items:center; gap:4px;" onclick="UI.shareTournamentWhatsapp('${t.id}')" title="Compartir tabla o podio a WhatsApp">💬 WhatsApp</button>
-              <button class="btn btn-danger btn-sm" onclick="UI.deleteTournament('${t.id}')">🗑️</button>
+            <div class="tournament-card-actions">
+              <button class="btn btn-primary btn-sm btn-open-tournament" onclick="UI.selectTournament('${t.id}')">▶️ Abrir / Jugar</button>
+              <button class="btn btn-sm btn-whatsapp-tournament" onclick="UI.shareTournamentWhatsapp('${t.id}')" title="Compartir tabla o podio a WhatsApp">💬 WhatsApp</button>
+              <button class="btn btn-danger btn-sm btn-delete-tournament" onclick="UI.deleteTournament('${t.id}')" title="Eliminar torneo" aria-label="Eliminar torneo">🗑️</button>
             </div>
           `;
             container.appendChild(card);
