@@ -1928,6 +1928,16 @@
               Modo Local (Sin sincronización)
             </span>
           </div>
+          <div
+            id="modal-sync-indicator-detail"
+            style="
+              display: none;
+              margin-top: 8px;
+              font-size: 12px;
+              line-height: 1.45;
+              color: #ff6b8b;
+            "
+          ></div>
         </div>
 
         <div
@@ -2060,19 +2070,26 @@
         db: null,
         status: 'local',
         statusLabel: 'Modo Local',
+        statusDetail: '',
+        isConnected: false,
+        hasReadAccess: false,
+        syncError: null,
         isApplyingRemoteUpdate: false,
         syncTimeout: null,
 
         init() {
           const config = this.getConfig();
+          this.isConnected = false;
+          this.hasReadAccess = false;
+          this.syncError = null;
           if (!config || !config.databaseURL) {
-            this.setStatus('local', 'Modo Local');
+            this.setStatus('local', 'Modo Local', '');
             return;
           }
 
           if (typeof firebase === 'undefined') {
             console.warn('Firebase SDK no disponible (posible modo offline).');
-            this.setStatus('local', 'Local (Offline)');
+            this.setStatus('local', 'Local (Offline)', '');
             return;
           }
 
@@ -2090,48 +2107,95 @@
               this.app = firebase.app();
             }
             this.db = firebase.database();
-            this.setStatus('connecting', 'Conectando...');
+            this.setStatus('connecting', 'Conectando...', '');
 
             this.db.ref('.info/connected').on('value', (snap) => {
-              if (snap.val() === true) {
-                this.setStatus('online', 'En Vivo');
+              this.isConnected = snap.val() === true;
+              if (!this.isConnected) {
+                if (!this.syncError) {
+                  this.setStatus('offline', 'Sin Conexión', '');
+                }
+                return;
+              }
+              if (this.syncError) {
+                return;
+              }
+              if (this.hasReadAccess) {
+                this.setStatus('online', 'En Vivo', '');
               } else {
-                this.setStatus('offline', 'Sin Conexión');
+                this.setStatus('connecting', 'Verificando...', '');
               }
             });
 
             const stateRef = this.db.ref('beyblade_x_state');
-            stateRef.on('value', (snapshot) => {
-              const remoteData = snapshot.val();
-              if (remoteData && typeof remoteData === 'object') {
-                normalizeState(remoteData);
-                const remoteStr = JSON.stringify(remoteData);
-                const localStr = JSON.stringify(AppState);
-                if (remoteStr !== localStr) {
-                  this.isApplyingRemoteUpdate = true;
-                  AppState = remoteData;
-                  try {
-                    localStorage.setItem(STORAGE_KEY, remoteStr);
-                  } catch (e) {}
-                  try {
-                    UI.renderAll();
-                  } catch (e) {
-                    console.error('Error al actualizar UI con datos remotos:', e);
-                  }
-                  this.isApplyingRemoteUpdate = false;
+            stateRef.on(
+              'value',
+              (snapshot) => {
+                this.hasReadAccess = true;
+                this.syncError = null;
+                if (this.isConnected) {
+                  this.setStatus('online', 'En Vivo', '');
                 }
-              } else if (
-                !remoteData &&
-                AppState &&
-                Object.keys(AppState.players || {}).length > 0
-              ) {
-                stateRef.set(AppState);
+                const remoteData = snapshot.val();
+                if (remoteData && typeof remoteData === 'object') {
+                  normalizeState(remoteData);
+                  const remoteStr = JSON.stringify(remoteData);
+                  const localStr = JSON.stringify(AppState);
+                  if (remoteStr !== localStr) {
+                    this.isApplyingRemoteUpdate = true;
+                    AppState = remoteData;
+                    try {
+                      localStorage.setItem(STORAGE_KEY, remoteStr);
+                    } catch (e) {}
+                    try {
+                      UI.renderAll();
+                    } catch (e) {
+                      console.error('Error al actualizar UI con datos remotos:', e);
+                    }
+                    this.isApplyingRemoteUpdate = false;
+                  }
+                } else if (
+                  !remoteData &&
+                  AppState &&
+                  Object.keys(AppState.players || {}).length > 0
+                ) {
+                  stateRef.set(AppState).catch((err) => {
+                    this.handleSyncError('escritura', err);
+                  });
+                }
+              },
+              (err) => {
+                this.hasReadAccess = false;
+                this.handleSyncError('lectura', err);
               }
-            });
+            );
           } catch (err) {
             console.warn('Error al inicializar Firebase:', err);
-            this.setStatus('error', 'Error Sync');
+            this.handleSyncError('conexión', err);
           }
+        },
+
+        handleSyncError(operation, err) {
+          const errText = err && (err.code || err.message) ? String(err.code || err.message) : '';
+          const isPermissionDenied = /PERMISSION_DENIED|permission_denied|permission denied/i.test(
+            errText
+          );
+          console.warn(`Error de sincronización (${operation}):`, err);
+          if (isPermissionDenied) {
+            this.syncError = 'permission_denied';
+            this.setStatus(
+              'error',
+              'Sin Permisos',
+              `Firebase rechazó la ${operation} (PERMISSION_DENIED). Revisá las reglas en Firebase Console; tus cambios solo se guardan en este dispositivo.`
+            );
+            return;
+          }
+          this.syncError = 'sync_error';
+          this.setStatus(
+            'error',
+            'Error Sync',
+            `No se pudo sincronizar (${operation})${errText ? `: ${errText}` : '.'}`
+          );
         },
 
         getConfig() {
@@ -2167,16 +2231,22 @@
             this.app = null;
             this.db = null;
           }
-          this.setStatus('local', 'Modo Local');
+          this.isConnected = false;
+          this.hasReadAccess = false;
+          this.syncError = null;
+          this.setStatus('local', 'Modo Local', '');
         },
 
-        setStatus(status, label) {
+        setStatus(status, label, detail = '') {
           this.status = status;
           this.statusLabel = label;
+          this.statusDetail = detail;
+          const btnSync = document.getElementById('btn-sync-open');
           const dot = document.getElementById('sync-indicator-dot');
           const text = document.getElementById('sync-indicator-text');
           const modalDot = document.getElementById('modal-sync-indicator-dot');
           const modalText = document.getElementById('modal-sync-indicator-status');
+          const modalDetail = document.getElementById('modal-sync-indicator-detail');
 
           const colors = {
             online: '#39ff14',
@@ -2187,6 +2257,9 @@
           };
           const color = colors[status] || '#888888';
 
+          if (btnSync) {
+            btnSync.title = detail ? `${label}: ${detail}` : `Sincronización: ${label}`;
+          }
           if (dot) {
             dot.style.background = color;
             if (status === 'online') {
@@ -2198,10 +2271,14 @@
           if (text) text.textContent = label;
           if (modalDot) modalDot.style.background = color;
           if (modalText) modalText.textContent = label;
+          if (modalDetail) {
+            modalDetail.textContent = detail;
+            modalDetail.style.display = detail ? 'block' : 'none';
+          }
         },
 
         refreshUI() {
-          this.setStatus(this.status, this.statusLabel || 'Modo Local');
+          this.setStatus(this.status, this.statusLabel || 'Modo Local', this.statusDetail || '');
         },
 
         pushState() {
@@ -2212,8 +2289,14 @@
               this.db
                 .ref('beyblade_x_state')
                 .set(AppState)
+                .then(() => {
+                  if (this.syncError && this.isConnected && this.hasReadAccess) {
+                    this.syncError = null;
+                    this.setStatus('online', 'En Vivo', '');
+                  }
+                })
                 .catch((err) => {
-                  console.warn('Error al guardar en Firebase:', err);
+                  this.handleSyncError('escritura', err);
                 });
             }
           }, 250);
