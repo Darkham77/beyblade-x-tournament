@@ -2,6 +2,8 @@
  * Beyblade X Domain Types and Contracts
  */
 
+export type GroupLetter = 'A' | 'B';
+
 export type FinishType = 'spin' | 'over' | 'burst' | 'xtreme';
 
 export const FINISH_POINTS: Record<FinishType, number> = {
@@ -100,6 +102,16 @@ export interface Match {
   // domain-ok: Open dynamic text or non-domain string payload
   nextMatchId?: string | null;
   nextMatchSlot?: 1 | 2;
+  bracket?: 'winners' | 'losers' | 'grand_final';
+  // domain-ok: Open dynamic text or non-domain string payload
+  name?: string;
+  group?: GroupLetter;
+  isPlayoff?: boolean;
+  // domain-ok: Open dynamic text or non-domain string payload
+  loserNextMatchId?: string | null;
+  loserNextMatchSlot?: 1 | 2;
+  slot1Dead?: boolean;
+  slot2Dead?: boolean;
 }
 
 export interface Round {

@@ -199,6 +199,19 @@
         width: 100%;
       }
 
+      .view-container:has(#view-brackets.active) {
+        max-width: min(1340px, 98vw);
+      }
+
+      #view-brackets .card-header {
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      #view-brackets .card-title {
+        flex: 1 1 240px;
+      }
+
       .view-section {
         display: none;
       }
@@ -615,20 +628,107 @@
         scrollbar-color: var(--bx-cyan) var(--bg-dark);
       }
 
+      .bracket-canvas {
+        position: relative;
+        display: inline-block;
+        min-width: 100%;
+      }
+
+      .bracket-connectors {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        overflow: visible;
+        z-index: 1;
+      }
+
       .bracket-tree {
         display: flex;
-        gap: 28px;
-        min-width: 600px;
+        gap: 38px;
+        min-width: max-content;
         position: relative;
+        z-index: 2;
       }
 
       .bracket-round {
         display: flex;
         flex-direction: column;
-        justify-content: space-around;
-        gap: 16px;
+        gap: 12px;
+        flex: 0 0 auto;
+        min-width: 210px;
+      }
+
+      .bracket-round-matches {
         flex: 1;
-        min-width: 180px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-around;
+        gap: 18px;
+      }
+
+      .de-bracket-layout {
+        display: flex;
+        align-items: stretch;
+        gap: 44px;
+        min-width: max-content;
+        position: relative;
+        z-index: 2;
+      }
+
+      .de-main-tracks {
+        display: flex;
+        flex-direction: column;
+        gap: 28px;
+      }
+
+      .de-track-section {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .de-track-label {
+        font-size: 12px;
+        font-weight: 900;
+        letter-spacing: 0.8px;
+        text-transform: uppercase;
+        padding: 4px 10px;
+        border-radius: 6px;
+        align-self: flex-start;
+      }
+
+      .de-track-label.winners {
+        color: var(--bx-cyan);
+        background: rgba(0, 240, 255, 0.1);
+        border: 1px solid rgba(0, 240, 255, 0.3);
+      }
+
+      .de-track-label.losers {
+        color: #ff9f43;
+        background: rgba(255, 159, 67, 0.1);
+        border: 1px solid rgba(255, 159, 67, 0.3);
+      }
+
+      .de-grand-final-col {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        min-width: 230px;
+        gap: 12px;
+      }
+
+      .bracket-round-title.losers {
+        color: #ff9f43;
+        background: rgba(255, 159, 67, 0.08);
+        border-color: rgba(255, 159, 67, 0.25);
+      }
+
+      .bracket-round-title.grand-final {
+        color: var(--bx-gold);
+        background: rgba(255, 215, 0, 0.12);
+        border-color: rgba(255, 215, 0, 0.4);
       }
 
       .bracket-round-title {
@@ -3167,130 +3267,216 @@
           }
         },
 
+        _markSlotDead(tournament, matchId, slot) {
+          const target = tournament.matches[matchId];
+          if (!target || target.status === 'completed') return;
+          if (slot === 1) target.slot1Dead = true;
+          else target.slot2Dead = true;
+          this._resolveMatchByes(tournament, target);
+        },
+
+        _assignMatchSlot(tournament, matchId, slot, playerId) {
+          const target = tournament.matches[matchId];
+          if (!target) return;
+          if (!playerId) {
+            this._markSlotDead(tournament, matchId, slot);
+            return;
+          }
+          if (slot === 1) target.player1Id = playerId;
+          else target.player2Id = playerId;
+          this._resolveMatchByes(tournament, target);
+        },
+
+        _resolveMatchByes(tournament, match) {
+          if (match.status === 'completed') return;
+          const hasP1 = Boolean(match.player1Id);
+          const hasP2 = Boolean(match.player2Id);
+          const d1 = Boolean(match.slot1Dead);
+          const d2 = Boolean(match.slot2Dead);
+
+          if (d1 && d2) {
+            match.isBye = true;
+            match.status = 'completed';
+            match.winnerId = null;
+            match.loserId = null;
+            if (match.nextMatchId && match.nextMatchSlot) {
+              this._markSlotDead(tournament, match.nextMatchId, match.nextMatchSlot);
+            }
+            if (match.loserNextMatchId && match.loserNextMatchSlot) {
+              this._markSlotDead(tournament, match.loserNextMatchId, match.loserNextMatchSlot);
+            }
+            return;
+          }
+
+          if (hasP1 && d2) {
+            match.isBye = true;
+            match.status = 'completed';
+            match.winnerId = match.player1Id;
+            match.loserId = null;
+            match.score1 = match.targetPoints;
+            match.score2 = 0;
+            if (match.nextMatchId && match.nextMatchSlot) {
+              this._assignMatchSlot(
+                tournament,
+                match.nextMatchId,
+                match.nextMatchSlot,
+                match.winnerId
+              );
+            }
+            if (match.loserNextMatchId && match.loserNextMatchSlot) {
+              this._markSlotDead(tournament, match.loserNextMatchId, match.loserNextMatchSlot);
+            }
+            return;
+          }
+
+          if (d1 && hasP2) {
+            match.isBye = true;
+            match.status = 'completed';
+            match.winnerId = match.player2Id;
+            match.loserId = null;
+            match.score1 = 0;
+            match.score2 = match.targetPoints;
+            if (match.nextMatchId && match.nextMatchSlot) {
+              this._assignMatchSlot(
+                tournament,
+                match.nextMatchId,
+                match.nextMatchSlot,
+                match.winnerId
+              );
+            }
+            if (match.loserNextMatchId && match.loserNextMatchSlot) {
+              this._markSlotDead(tournament, match.loserNextMatchId, match.loserNextMatchSlot);
+            }
+          }
+        },
+
         buildDoubleElimination(tournament) {
           const players = [...tournament.playerIds];
           const numPlayers = players.length;
           let size = 4;
-          if (numPlayers > 4) size = 8;
+          while (size < numPlayers) size *= 2;
 
+          const totalWbRounds = Math.log2(size);
+          const totalLbRounds = 2 * (totalWbRounds - 1);
           const rounds = [];
-          const r0Count = size / 2;
-          const seedOrder = this.getBracketSeeds(size);
-          const wbRound0Matches = [];
+          let roundCounter = 0;
 
-          for (let m = 0; m < r0Count; m++) {
-            const matchId = `wb_0_${m}`;
-            const s1 = seedOrder[m * 2];
-            const s2 = seedOrder[m * 2 + 1];
-            const p1 = s1 <= numPlayers ? players[s1 - 1] : null;
-            const p2 = s2 <= numPlayers ? players[s2 - 1] : null;
+          const getWbRoundName = (r) => {
+            if (r === totalWbRounds - 1) return 'WB Final (Ganadores)';
+            if (r === totalWbRounds - 2) return 'WB Semifinales';
+            if (r === totalWbRounds - 3) return 'WB Cuartos de Final';
+            return `WB Ronda ${r + 1}`;
+          };
 
-            const match = {
-              id: matchId,
-              bracket: 'winners',
-              roundIndex: 0,
-              matchIndex: m,
-              name: size === 4 ? 'WB Semifinal ' + (m + 1) : 'WB Ronda 1 - Match ' + (m + 1),
-              player1Id: p1,
-              player2Id: p2,
-              score1: 0,
-              score2: 0,
-              targetPoints: tournament.rules.targetPoints,
-              status: 'pending',
-              winnerId: null,
-              loserId: null,
-              isBye: false,
-              history: []
-            };
+          const getLbRoundName = (lr) => {
+            if (lr === totalLbRounds - 1) return 'LB Final (Perdedores)';
+            if (lr === totalLbRounds - 2) return 'LB Semifinal';
+            return `LB Ronda ${lr + 1}`;
+          };
 
-            if (p1 && !p2) {
-              match.isBye = true;
-              match.status = 'completed';
-              match.winnerId = p1;
-              match.score1 = tournament.rules.targetPoints;
-            } else if (!p1 && p2) {
-              match.isBye = true;
-              match.status = 'completed';
-              match.winnerId = p2;
-              match.score2 = tournament.rules.targetPoints;
+          // 1. Winners Bracket
+          for (let r = 0; r < totalWbRounds; r++) {
+            const numMatches = size / Math.pow(2, r + 1);
+            const matchIds = [];
+            for (let m = 0; m < numMatches; m++) {
+              const matchId = `wb_${r}_${m}`;
+              const isWbFinal = r === totalWbRounds - 1;
+              const nextMatchId = isWbFinal ? 'grand_final' : `wb_${r + 1}_${Math.floor(m / 2)}`;
+              const nextMatchSlot = isWbFinal ? 1 : m % 2 === 0 ? 1 : 2;
+
+              let loserNextMatchId = null;
+              let loserNextMatchSlot = 1;
+              if (r === 0) {
+                loserNextMatchId = `lb_0_${Math.floor(m / 2)}`;
+                loserNextMatchSlot = m % 2 === 0 ? 1 : 2;
+              } else {
+                const targetLbRound = 2 * r - 1;
+                const lbMatchCount = size / Math.pow(2, Math.floor(targetLbRound / 2) + 2);
+                const crossIdx = lbMatchCount - 1 - m;
+                loserNextMatchId = `lb_${targetLbRound}_${crossIdx}`;
+                loserNextMatchSlot = 2;
+              }
+
+              tournament.matches[matchId] = {
+                id: matchId,
+                bracket: 'winners',
+                roundIndex: roundCounter,
+                matchIndex: m,
+                name: isWbFinal
+                  ? 'WB Final (Final de Ganadores)'
+                  : `${getWbRoundName(r)} - Match ${m + 1}`,
+                player1Id: null,
+                player2Id: null,
+                score1: 0,
+                score2: 0,
+                targetPoints: tournament.rules.targetPoints,
+                status: 'pending',
+                winnerId: null,
+                loserId: null,
+                isBye: false,
+                history: [],
+                nextMatchId,
+                nextMatchSlot,
+                loserNextMatchId,
+                loserNextMatchSlot
+              };
+              matchIds.push(matchId);
             }
-
-            tournament.matches[matchId] = match;
-            wbRound0Matches.push(matchId);
+            rounds.push({ roundIndex: roundCounter++, name: getWbRoundName(r), matchIds });
           }
-          rounds.push({
-            roundIndex: 0,
-            name: size === 4 ? 'WB Semifinales' : 'WB Ronda 1',
-            matchIds: wbRound0Matches
-          });
 
-          // WB Final
-          const wbFinalId = 'wb_final';
-          tournament.matches[wbFinalId] = {
-            id: wbFinalId,
-            bracket: 'winners',
-            roundIndex: 1,
-            matchIndex: 0,
-            name: 'WB Final (Final de Ganadores)',
-            player1Id: tournament.matches['wb_0_0'].winnerId || null,
-            player2Id: tournament.matches['wb_0_1']
-              ? tournament.matches['wb_0_1'].winnerId || null
-              : null,
-            score1: 0,
-            score2: 0,
-            targetPoints: tournament.rules.targetPoints,
-            status: 'pending',
-            winnerId: null,
-            loserId: null,
-            history: []
-          };
-          rounds.push({ roundIndex: 1, name: 'WB Final (Ganadores)', matchIds: [wbFinalId] });
+          // 2. Losers Bracket
+          for (let lr = 0; lr < totalLbRounds; lr++) {
+            const numMatches = size / Math.pow(2, Math.floor(lr / 2) + 2);
+            const matchIds = [];
+            for (let m = 0; m < numMatches; m++) {
+              const matchId = `lb_${lr}_${m}`;
+              const isLbFinal = lr === totalLbRounds - 1;
+              let nextMatchId;
+              let nextMatchSlot;
+              if (isLbFinal) {
+                nextMatchId = 'grand_final';
+                nextMatchSlot = 2;
+              } else if (lr % 2 === 0) {
+                nextMatchId = `lb_${lr + 1}_${m}`;
+                nextMatchSlot = 1;
+              } else {
+                nextMatchId = `lb_${lr + 1}_${Math.floor(m / 2)}`;
+                nextMatchSlot = m % 2 === 0 ? 1 : 2;
+              }
 
-          // Losers Bracket (LB)
-          const lb1Id = 'lb_1';
-          tournament.matches[lb1Id] = {
-            id: lb1Id,
-            bracket: 'losers',
-            roundIndex: 2,
-            matchIndex: 0,
-            name: 'LB Ronda 1 (Repesca)',
-            player1Id: null,
-            player2Id: null,
-            score1: 0,
-            score2: 0,
-            targetPoints: tournament.rules.targetPoints,
-            status: 'pending',
-            winnerId: null,
-            loserId: null,
-            history: []
-          };
-          rounds.push({ roundIndex: 2, name: 'LB Repesca (Perdedores)', matchIds: [lb1Id] });
+              tournament.matches[matchId] = {
+                id: matchId,
+                bracket: 'losers',
+                roundIndex: roundCounter,
+                matchIndex: m,
+                name: isLbFinal
+                  ? 'LB Final (Final de Perdedores)'
+                  : `${getLbRoundName(lr)} - Match ${m + 1}`,
+                player1Id: null,
+                player2Id: null,
+                score1: 0,
+                score2: 0,
+                targetPoints: tournament.rules.targetPoints,
+                status: 'pending',
+                winnerId: null,
+                loserId: null,
+                isBye: false,
+                history: [],
+                nextMatchId,
+                nextMatchSlot
+              };
+              matchIds.push(matchId);
+            }
+            rounds.push({ roundIndex: roundCounter++, name: getLbRoundName(lr), matchIds });
+          }
 
-          const lbFinalId = 'lb_final';
-          tournament.matches[lbFinalId] = {
-            id: lbFinalId,
-            bracket: 'losers',
-            roundIndex: 3,
-            matchIndex: 0,
-            name: 'LB Final (Final de Perdedores)',
-            player1Id: null,
-            player2Id: null,
-            score1: 0,
-            score2: 0,
-            targetPoints: tournament.rules.targetPoints,
-            status: 'pending',
-            winnerId: null,
-            loserId: null,
-            history: []
-          };
-          rounds.push({ roundIndex: 3, name: 'LB Final', matchIds: [lbFinalId] });
-
-          // Gran Final
+          // 3. Grand Final
           const grandFinalId = 'grand_final';
           tournament.matches[grandFinalId] = {
             id: grandFinalId,
             bracket: 'grand_final',
-            roundIndex: 4,
+            roundIndex: roundCounter,
             matchIndex: 0,
             name: '🏆 Gran Final (Campeón WB vs Campeón LB)',
             player1Id: null,
@@ -3301,39 +3487,56 @@
             status: 'pending',
             winnerId: null,
             loserId: null,
-            history: []
+            isBye: false,
+            history: [],
+            nextMatchId: null
           };
-          rounds.push({ roundIndex: 4, name: '🏆 Gran Final', matchIds: [grandFinalId] });
+          rounds.push({
+            roundIndex: roundCounter,
+            name: '🏆 Gran Final',
+            matchIds: [grandFinalId]
+          });
+
+          // 4. Seed WB Round 0 and resolve opening BYEs across WB & LB
+          const seedOrder = this.getBracketSeeds(size);
+          const wbR0Ids = rounds[0].matchIds;
+          for (let m = 0; m < wbR0Ids.length; m++) {
+            const match = tournament.matches[wbR0Ids[m]];
+            const s1 = seedOrder[m * 2];
+            const s2 = seedOrder[m * 2 + 1];
+            const p1 = s1 <= numPlayers ? players[s1 - 1] : null;
+            const p2 = s2 <= numPlayers ? players[s2 - 1] : null;
+            match.player1Id = p1;
+            match.player2Id = p2;
+            if (!p1) match.slot1Dead = true;
+            if (!p2) match.slot2Dead = true;
+            this._resolveMatchByes(tournament, match);
+          }
 
           tournament.rounds = rounds;
         },
 
         advanceDoubleElimination(tournament, match) {
-          const mId = match.id;
-          const wId = match.winnerId;
-          const lId = match.loserId;
-
-          if (mId.startsWith('wb_0_')) {
-            const mIdx = match.matchIndex;
-            const wbFinal = tournament.matches['wb_final'];
-            if (mIdx === 0) wbFinal.player1Id = wId;
-            else wbFinal.player2Id = wId;
-
-            if (lId) {
-              const lb1 = tournament.matches['lb_1'];
-              if (!lb1.player1Id) lb1.player1Id = lId;
-              else if (!lb1.player2Id) lb1.player2Id = lId;
-            }
-          } else if (mId === 'wb_final') {
-            tournament.matches['grand_final'].player1Id = wId;
-            if (lId) tournament.matches['lb_final'].player2Id = lId;
-          } else if (mId === 'lb_1') {
-            tournament.matches['lb_final'].player1Id = wId;
-          } else if (mId === 'lb_final') {
-            tournament.matches['grand_final'].player2Id = wId;
-          } else if (mId === 'grand_final') {
-            tournament.winnerId = wId;
+          if (match.id === 'grand_final') {
+            tournament.winnerId = match.winnerId;
             tournament.status = 'completed';
+            return;
+          }
+          if (match.nextMatchId && match.nextMatchSlot) {
+            this._assignMatchSlot(
+              tournament,
+              match.nextMatchId,
+              match.nextMatchSlot,
+              match.winnerId
+            );
+          }
+          if (match.loserNextMatchId && match.loserNextMatchSlot) {
+            this._assignMatchSlot(
+              tournament,
+              match.loserNextMatchId,
+              match.loserNextMatchSlot,
+              match.loserId
+            );
           }
         },
 
@@ -3763,6 +3966,28 @@
           }
           rounds.push({ roundIndex: 1, name: 'Fase de Grupos: Grupo B', matchIds: groupBMatches });
 
+          if (groupAMatches.length === 0 && groupBMatches.length === 0 && players.length >= 2) {
+            const finalId = 'playoff_final';
+            tournament.matches[finalId] = {
+              id: finalId,
+              isPlayoff: true,
+              roundIndex: 2,
+              matchIndex: 0,
+              name: '🏆 Gran Final',
+              player1Id: groupA[0] || null,
+              player2Id: groupB[0] || null,
+              score1: 0,
+              score2: 0,
+              targetPoints: tournament.rules.targetPoints,
+              status: 'pending',
+              winnerId: null,
+              loserId: null,
+              history: []
+            };
+            rounds.push({ roundIndex: 2, name: '🏆 Gran Final', matchIds: [finalId] });
+            tournament.groups.playoffsGenerated = true;
+          }
+
           tournament.rounds = rounds;
         },
 
@@ -3804,10 +4029,10 @@
               .forEach((m) => {
                 if (m.winnerId === m.player1Id) {
                   stats[m.player1Id].pts += 3;
-                  stats[m.player1Id].wins += 1;
+                  stats[m.player1Id].pg += 1;
                 } else {
                   stats[m.player2Id].pts += 3;
-                  stats[m.player2Id].wins += 1;
+                  stats[m.player2Id].pg += 1;
                 }
                 stats[m.player1Id].diff += m.score1 - m.score2;
                 stats[m.player2Id].diff += m.score2 - m.score1;
@@ -3820,13 +4045,33 @@
           const sortedA = calcGroupStandings(tournament.groups.groupA, 'A');
           const sortedB = calcGroupStandings(tournament.groups.groupB, 'B');
 
-          const a1 = sortedA[0]?.id;
-          const a2 = sortedA[1]?.id;
-          const b1 = sortedB[0]?.id;
-          const b2 = sortedB[1]?.id;
+          const a1 = sortedA[0]?.id || null;
+          const a2 = sortedA[1]?.id || null;
+          const b1 = sortedB[0]?.id || null;
+          const b2 = sortedB[1]?.id || null;
 
           const semi1Id = 'playoff_semi_1';
           const semi2Id = 'playoff_semi_2';
+          const grandFinalId = 'playoff_final';
+
+          tournament.matches[grandFinalId] = {
+            id: grandFinalId,
+            isPlayoff: true,
+            roundIndex: 3,
+            matchIndex: 0,
+            name: '🏆 Gran Final (Ganador Semi 1 vs Ganador Semi 2)',
+            player1Id: null,
+            player2Id: null,
+            score1: 0,
+            score2: 0,
+            targetPoints: tournament.rules.targetPoints,
+            status: 'pending',
+            winnerId: null,
+            loserId: null,
+            history: [],
+            nextMatchId: null
+          };
+
           tournament.matches[semi1Id] = {
             id: semi1Id,
             isPlayoff: true,
@@ -3841,7 +4086,10 @@
             status: 'pending',
             winnerId: null,
             loserId: null,
-            history: []
+            isBye: false,
+            history: [],
+            nextMatchId: grandFinalId,
+            nextMatchSlot: 1
           };
           tournament.matches[semi2Id] = {
             id: semi2Id,
@@ -3857,26 +4105,26 @@
             status: 'pending',
             winnerId: null,
             loserId: null,
-            history: []
+            isBye: false,
+            history: [],
+            nextMatchId: grandFinalId,
+            nextMatchSlot: 2
           };
 
-          const grandFinalId = 'playoff_final';
-          tournament.matches[grandFinalId] = {
-            id: grandFinalId,
-            isPlayoff: true,
-            roundIndex: 3,
-            matchIndex: 0,
-            name: '🏆 Gran Final (Ganador Semi 1 vs Ganador Semi 2)',
-            player1Id: null,
-            player2Id: null,
-            score1: 0,
-            score2: 0,
-            targetPoints: tournament.rules.targetPoints,
-            status: 'pending',
-            winnerId: null,
-            loserId: null,
-            history: []
-          };
+          if (a1 && !b2) {
+            tournament.matches[semi1Id].isBye = true;
+            tournament.matches[semi1Id].status = 'completed';
+            tournament.matches[semi1Id].winnerId = a1;
+            tournament.matches[semi1Id].score1 = tournament.rules.targetPoints;
+            tournament.matches[grandFinalId].player1Id = a1;
+          }
+          if (b1 && !a2) {
+            tournament.matches[semi2Id].isBye = true;
+            tournament.matches[semi2Id].status = 'completed';
+            tournament.matches[semi2Id].winnerId = b1;
+            tournament.matches[semi2Id].score1 = tournament.rules.targetPoints;
+            tournament.matches[grandFinalId].player2Id = b1;
+          }
 
           tournament.rounds.push({
             roundIndex: 2,
@@ -3895,6 +4143,7 @@
           const players = [...tournament.playerIds];
           const kingId = players[0] || null;
           const queue = players.slice(1);
+          const firstChallenger = queue.shift() || null;
           const targetStreak = 3;
 
           tournament.koth = {
@@ -3912,7 +4161,7 @@
             roundIndex: 0,
             matchIndex: 0,
             player1Id: kingId,
-            player2Id: queue[0] || null,
+            player2Id: firstChallenger,
             score1: 0,
             score2: 0,
             targetPoints: tournament.rules.targetPoints,
@@ -5624,122 +5873,177 @@
           }
         },
 
-        renderVisualBrackets(tournament, container) {
-          let html = '<div class="bracket-scroll-wrapper"><div class="bracket-tree">';
+        buildBracketMatchCardHtml(m, labelOverride) {
+          const p1 = AppState.players[m.player1Id];
+          const p2 = AppState.players[m.player2Id];
+          const isP1Win = m.winnerId && m.winnerId === m.player1Id;
+          const isP2Win = m.winnerId && m.winnerId === m.player2Id;
+          const isP1Lose = m.loserId && m.loserId === m.player1Id;
+          const isP2Lose = m.loserId && m.loserId === m.player2Id;
 
-          tournament.rounds.forEach((round) => {
-            html += `<div class="bracket-round">`;
-            html += `<div class="bracket-round-title">${round.name}</div>`;
+          const isCurrentActive = m.id === AppState.activeMatchId;
+          const statusClass = isCurrentActive
+            ? 'in-progress'
+            : m.status === 'completed'
+              ? 'completed'
+              : '';
+          const canPlay = !m.isBye && (m.player1Id || m.player2Id);
+          const clickAttr = canPlay ? `onclick="UI.selectMatchForCombat('${m.id}')"` : '';
 
-            round.matchIds.forEach((mId) => {
-              const m = tournament.matches[mId];
-              if (!m) return;
-              const p1 = AppState.players[m.player1Id];
-              const p2 = AppState.players[m.player2Id];
+          const slot1Name = p1
+            ? `${p1.emoji} ${p1.name}`
+            : m.isBye
+              ? '-- BYE (Pase directo) --'
+              : 'Por definir';
+          const slot2Name = p2
+            ? `${p2.emoji} ${p2.name}`
+            : m.isBye
+              ? '-- BYE (Pase directo) --'
+              : 'Por definir';
+          const matchStatusLabel = m.isBye
+            ? 'BYE'
+            : m.status === 'completed'
+              ? 'FINALIZADO'
+              : isCurrentActive
+                ? 'EN CURSO'
+                : 'PENDIENTE';
+          const nextAttrs = m.nextMatchId
+            ? `data-next-match-id="${m.nextMatchId}" data-next-slot="${m.nextMatchSlot || 1}"`
+            : '';
+          const headerTitle = labelOverride || `Match ${m.matchIndex + 1}`;
 
-              const isP1Win = m.winnerId && m.winnerId === m.player1Id;
-              const isP2Win = m.winnerId && m.winnerId === m.player2Id;
-              const isP1Lose = m.loserId && m.loserId === m.player1Id;
-              const isP2Lose = m.loserId && m.loserId === m.player2Id;
-
-              const isCurrentActive = m.id === AppState.activeMatchId;
-              const statusClass = isCurrentActive
-                ? 'in-progress'
-                : m.status === 'completed'
-                  ? 'completed'
-                  : '';
-              const clickAttr = m.isBye ? '' : `onclick="UI.selectMatchForCombat('${m.id}')"`;
-
-              const slot1Name = p1
-                ? p1.emoji + ' ' + p1.name
-                : m.isBye
-                  ? '-- BYE (Pase directo) --'
-                  : 'Por definir';
-              const slot2Name = p2
-                ? p2.emoji + ' ' + p2.name
-                : m.isBye
-                  ? '-- BYE (Pase directo) --'
-                  : 'Por definir';
-              const matchStatusLabel = m.isBye
-                ? 'BYE (PASE DIRECTO)'
-                : m.status === 'completed'
-                  ? 'FINALIZADO'
-                  : isCurrentActive
-                    ? 'EN CURSO'
-                    : 'PENDIENTE';
-
-              html += `
-              <div class="bracket-match ${statusClass}" ${clickAttr}>
-                <div class="match-header-bar">
-                  <span>Match ${m.matchIndex + 1}</span>
-                  <span>${matchStatusLabel}</span>
-                </div>
-                <div class="match-slot ${isP1Win ? 'winner' : ''} ${isP1Lose ? 'loser' : ''}">
-                  <span class="slot-name">${slot1Name}</span>
-                  <span class="slot-score">${m.score1}</span>
-                </div>
-                <div class="match-slot ${isP2Win ? 'winner' : ''} ${isP2Lose ? 'loser' : ''}">
-                  <span class="slot-name">${slot2Name}</span>
-                  <span class="slot-score">${m.score2}</span>
-                </div>
+          return `
+            <div class="bracket-match ${statusClass}" data-match-id="${m.id}" data-bracket="${m.bracket || 'winners'}" data-bye="${m.isBye ? '1' : '0'}" ${nextAttrs} ${clickAttr}>
+              <div class="match-header-bar">
+                <span>${headerTitle}</span>
+                <span>${matchStatusLabel}</span>
               </div>
-            `;
-            });
-
-            html += `</div>`;
-          });
-
-          html += '</div></div>';
-          container.innerHTML = html;
+              <div class="match-slot ${isP1Win ? 'winner' : ''} ${isP1Lose ? 'loser' : ''}">
+                <span class="slot-name">${slot1Name}</span>
+                <span class="slot-score">${m.score1}</span>
+              </div>
+              <div class="match-slot ${isP2Win ? 'winner' : ''} ${isP2Lose ? 'loser' : ''}">
+                <span class="slot-name">${slot2Name}</span>
+                <span class="slot-score">${m.score2}</span>
+              </div>
+            </div>
+          `;
         },
 
-        renderDoubleElimination(tournament, container) {
-          let html =
-            '<div class="bracket-scroll-wrapper" style="display:flex; flex-direction:column; gap:20px;">';
+        drawBracketConnectors(container) {
+          const canvases = container.querySelectorAll('.bracket-canvas');
+          canvases.forEach((canvas) => {
+            const svg = canvas.querySelector('.bracket-connectors');
+            if (!svg) return;
+            const canvasRect = canvas.getBoundingClientRect();
+            if (canvasRect.width === 0 || canvasRect.height === 0) return;
 
-          tournament.rounds.forEach((round) => {
-            html += `<div><div class="bracket-round-title" style="margin-bottom:8px;">${round.name}</div>`;
-            html += `<div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap:10px;">`;
+            svg.setAttribute('viewBox', `0 0 ${canvasRect.width} ${canvasRect.height}`);
+            const paths = [];
+            const cards = canvas.querySelectorAll('[data-match-id][data-next-match-id]');
+
+            cards.forEach((srcEl) => {
+              const nextId = srcEl.getAttribute('data-next-match-id');
+              const dstEl = canvas.querySelector(`[data-match-id="${nextId}"]`);
+              if (!dstEl) return;
+
+              const srcRect = srcEl.getBoundingClientRect();
+              const dstRect = dstEl.getBoundingClientRect();
+              const slot = Number(srcEl.getAttribute('data-next-slot') || '1');
+
+              const x1 = srcRect.right - canvasRect.left;
+              const y1 = srcRect.top + srcRect.height / 2 - canvasRect.top;
+              const x2 = dstRect.left - canvasRect.left;
+              const yFactor = slot === 1 ? 0.42 : 0.72;
+              const y2 = dstRect.top + dstRect.height * yFactor - canvasRect.top;
+              const midX = x1 + (x2 - x1) * 0.5;
+
+              const isCompleted = srcEl.classList.contains('completed');
+              const isLosers = srcEl.getAttribute('data-bracket') === 'losers';
+              const isBye = srcEl.getAttribute('data-bye') === '1';
+
+              let stroke = 'rgba(0, 240, 255, 0.38)';
+              if (isCompleted) {
+                stroke = isLosers ? 'rgba(255, 159, 67, 0.75)' : 'rgba(57, 255, 20, 0.72)';
+              } else if (isLosers) {
+                stroke = 'rgba(255, 159, 67, 0.38)';
+              }
+
+              const dash = isBye ? 'stroke-dasharray="4 4"' : '';
+              paths.push(
+                `<path d="M ${x1} ${y1} H ${midX} V ${y2} H ${x2}" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ${dash} />`
+              );
+            });
+
+            svg.innerHTML = paths.join('');
+          });
+        },
+
+        renderBracketTreeHtml(tournament, roundsList, titleClass = '') {
+          let html = '<div class="bracket-tree">';
+          roundsList.forEach((round) => {
+            html += `<div class="bracket-round">`;
+            html += `<div class="bracket-round-title ${titleClass}">${round.name}</div>`;
+            html += `<div class="bracket-round-matches">`;
             round.matchIds.forEach((mId) => {
               const m = tournament.matches[mId];
               if (!m) return;
-              const p1 = AppState.players[m.player1Id];
-              const p2 = AppState.players[m.player2Id];
-              const isP1Win = m.winnerId && m.winnerId === m.player1Id;
-              const isP2Win = m.winnerId && m.winnerId === m.player2Id;
-              const isCurrentActive = m.id === AppState.activeMatchId;
-              const statusClass = isCurrentActive
-                ? 'in-progress'
-                : m.status === 'completed'
-                  ? 'completed'
-                  : '';
-              const clickAttr =
-                m.isBye || (!m.player1Id && !m.player2Id)
-                  ? ''
-                  : `onclick="UI.selectMatchForCombat('${m.id}')"`;
-
-              html += `
-              <div class="bracket-match ${statusClass}" ${clickAttr} style="margin-bottom:0;">
-                <div class="match-header-bar">
-                  <span>${m.name || 'Match ' + (m.matchIndex + 1)}</span>
-                  <span>${m.isBye ? 'BYE' : m.status === 'completed' ? 'FINALIZADO' : isCurrentActive ? 'EN CURSO' : 'PENDIENTE'}</span>
-                </div>
-                <div class="match-slot ${isP1Win ? 'winner' : ''}">
-                  <span class="slot-name">${p1 ? p1.emoji + ' ' + p1.name : m.isBye ? '-- BYE --' : 'Por definir'}</span>
-                  <span class="slot-score">${m.score1}</span>
-                </div>
-                <div class="match-slot ${isP2Win ? 'winner' : ''}">
-                  <span class="slot-name">${p2 ? p2.emoji + ' ' + p2.name : m.isBye ? '-- BYE --' : 'Por definir'}</span>
-                  <span class="slot-score">${m.score2}</span>
-                </div>
-              </div>
-            `;
+              html += this.buildBracketMatchCardHtml(m);
             });
             html += `</div></div>`;
           });
-
           html += '</div>';
-          container.innerHTML = html;
+          return html;
+        },
+
+        renderVisualBrackets(tournament, container) {
+          const treeHtml = this.renderBracketTreeHtml(tournament, tournament.rounds);
+          container.innerHTML = `<div class="bracket-scroll-wrapper"><div class="bracket-canvas"><svg class="bracket-connectors"></svg>${treeHtml}</div></div>`;
+          requestAnimationFrame(() => this.drawBracketConnectors(container));
+        },
+
+        renderDoubleElimination(tournament, container) {
+          const wbRounds = tournament.rounds.filter((r) =>
+            r.matchIds.some((id) => tournament.matches[id]?.bracket === 'winners')
+          );
+          const lbRounds = tournament.rounds.filter((r) =>
+            r.matchIds.some((id) => tournament.matches[id]?.bracket === 'losers')
+          );
+          const gfRound = tournament.rounds.find((r) =>
+            r.matchIds.some((id) => tournament.matches[id]?.bracket === 'grand_final')
+          );
+
+          const wbTreeHtml = this.renderBracketTreeHtml(tournament, wbRounds);
+          const lbTreeHtml = this.renderBracketTreeHtml(tournament, lbRounds, 'losers');
+          const gfMatch = gfRound ? tournament.matches[gfRound.matchIds[0]] : null;
+          const gfHtml = gfMatch
+            ? `<div class="de-grand-final-col">
+                <div class="bracket-round-title grand-final">🏆 Gran Final</div>
+                ${this.buildBracketMatchCardHtml(gfMatch, 'WB vs LB')}
+              </div>`
+            : '';
+
+          container.innerHTML = `
+            <div class="bracket-scroll-wrapper">
+              <div class="bracket-canvas">
+                <svg class="bracket-connectors"></svg>
+                <div class="de-bracket-layout">
+                  <div class="de-main-tracks">
+                    <div class="de-track-section">
+                      <div class="de-track-label winners">⚡ Winners Bracket (Ganadores)</div>
+                      ${wbTreeHtml}
+                    </div>
+                    <div class="de-track-section">
+                      <div class="de-track-label losers">🔥 Losers Bracket (Repesca)</div>
+                      ${lbTreeHtml}
+                    </div>
+                  </div>
+                  ${gfHtml}
+                </div>
+              </div>
+            </div>
+          `;
+          requestAnimationFrame(() => this.drawBracketConnectors(container));
         },
 
         renderSwissStandings(tournament, container) {
@@ -5949,10 +6253,10 @@
 
                 if (m.winnerId === m.player1Id) {
                   stats[m.player1Id].pts += 3;
-                  stats[m.player1Id].wins += 1;
+                  stats[m.player1Id].pg += 1;
                 } else {
                   stats[m.player2Id].pts += 3;
-                  stats[m.player2Id].wins += 1;
+                  stats[m.player2Id].pg += 1;
                 }
               });
 
@@ -5997,28 +6301,15 @@
 
           const playoffRounds = tournament.rounds.filter((r) => r.roundIndex >= 2);
           if (playoffRounds.length > 0) {
-            html += `<div style="margin-top:16px; font-weight:800; font-size:14px; color:var(--bx-gold);">⚔️ FASE FINAL (PLAYOFFS):</div>`;
-            playoffRounds.forEach((r) => {
-              html += `<div style="margin-top:10px; font-weight:700; font-size:12px; color:var(--text-muted);">${r.name}</div>`;
-              html += `<div style="display:grid; grid-template-columns:1fr; gap:8px; margin-top:6px;">`;
-              r.matchIds.forEach((mId) => {
-                const m = tournament.matches[mId];
-                if (!m) return;
-                const p1 = AppState.players[m.player1Id];
-                const p2 = AppState.players[m.player2Id];
-                const isCurrentActive = m.id === AppState.activeMatchId;
-                html += `
-                <div class="bracket-match ${isCurrentActive ? 'in-progress' : ''}" onclick="UI.selectMatchForCombat('${m.id}')" style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px;">
-                  <span style="font-weight:700;">${p1 ? p1.emoji + ' ' + p1.name : 'Por definir'} vs ${p2 ? p2.emoji + ' ' + p2.name : 'Por definir'}</span>
-                  <span style="font-weight:800; font-size:15px; color:var(--bx-gold);">${m.score1} - ${m.score2} ${m.status === 'completed' ? '✓' : ''}</span>
-                </div>
-              `;
-              });
-              html += `</div>`;
-            });
+            html += `<div style="margin-top:16px; font-weight:800; font-size:14px; color:var(--bx-gold); margin-bottom:8px;">⚔️ FASE FINAL (PLAYOFFS):</div>`;
+            const playoffTreeHtml = this.renderBracketTreeHtml(tournament, playoffRounds);
+            html += `<div class="bracket-scroll-wrapper"><div class="bracket-canvas"><svg class="bracket-connectors"></svg>${playoffTreeHtml}</div></div>`;
           }
 
           container.innerHTML = html;
+          if (playoffRounds.length > 0) {
+            requestAnimationFrame(() => this.drawBracketConnectors(container));
+          }
         },
 
         renderLeagueStandings(tournament, container) {

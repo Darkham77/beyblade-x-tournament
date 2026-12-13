@@ -14,6 +14,7 @@ Beyblade X Tournament Architecture & Development Team.
 ## Key Files
 
 - [`index.test.ts`](./index.test.ts): Unit tests for scoring, finish points, and tournament progression.
+- [`tournaments.test.ts`](./tournaments.test.ts): End-to-end tests for all 6 tournament formats and standalone `index.html` engine parity.
 
 ## Work Guidance
 
